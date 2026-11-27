@@ -1,0 +1,5 @@
+[component]
+name = "SigmaOS-craft-grid"
+version = "0.1.0"
+category = "craft"
+description = "Craft layout and grid publishing system for SigmaOS"
