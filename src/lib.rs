@@ -1,98 +1,49 @@
 #![forbid(unsafe_code)]
-//! Craft layout and grid publishing system for SigmaOS
+//! Craft CSS/layout grid system and column-width calculator for SigmaOS.
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Error)]
-pub enum ComponentError {
-    #[error("entry not found: {0}")]
-    NotFound(String),
-    #[error("invalid configuration: {0}")]
-    InvalidConfig(String),
-    #[error("duplicate entry: {0}")]
-    AlreadyExists(String),
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum GridError {
+    #[error("columns must be >= 1")]
+    ZeroColumns,
+    #[error("span {span} exceeds columns {columns}")]
+    SpanExceedsColumns { span: u32, columns: u32 },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub enum EntryStatus {
-    Ready,
-    Running,
-    Stopped,
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct GridSpec {
+    pub columns: u32,
+    pub gutter_px: f32,
+    pub container_px: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ComponentEntry {
-    pub id: String,
-    pub label: String,
-    pub status: EntryStatus,
-    pub tags: Vec<String>,
-}
-
-impl ComponentEntry {
-    pub fn new(id: &str, label: &str) -> Result<Self, ComponentError> {
-        if id.trim().is_empty() {
-            return Err(ComponentError::InvalidConfig("id cannot be empty".into()));
+impl GridSpec {
+    pub fn new(columns: u32, gutter_px: f32, container_px: f32) -> Result<Self, GridError> {
+        if columns == 0 {
+            return Err(GridError::ZeroColumns);
         }
         Ok(Self {
-            id: id.into(),
-            label: label.into(),
-            status: EntryStatus::Ready,
-            tags: Vec::new(),
+            columns,
+            gutter_px,
+            container_px,
         })
     }
 
-    pub fn start(&mut self) {
-        self.status = EntryStatus::Running;
+    pub fn column_width_px(&self) -> f32 {
+        let total_gutters = self.gutter_px * ((self.columns.saturating_sub(1)) as f32);
+        (self.container_px - total_gutters) / (self.columns as f32)
     }
 
-    pub fn stop(&mut self) {
-        self.status = EntryStatus::Stopped;
-    }
-
-    pub fn add_tag(&mut self, tag: &str) {
-        if !tag.is_empty() {
-            self.tags.push(tag.into());
+    pub fn span_width_px(&self, span: u32) -> Result<f32, GridError> {
+        if span == 0 || span > self.columns {
+            return Err(GridError::SpanExceedsColumns {
+                span,
+                columns: self.columns,
+            });
         }
-    }
-}
-
-pub struct ComponentRegistry {
-    entries: Vec<ComponentEntry>,
-}
-
-impl ComponentRegistry {
-    pub fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
-    }
-
-    pub fn register(&mut self, entry: ComponentEntry) -> Result<(), ComponentError> {
-        if self.entries.iter().any(|e| e.id == entry.id) {
-            return Err(ComponentError::AlreadyExists(entry.id));
-        }
-        self.entries.push(entry);
-        Ok(())
-    }
-
-    pub fn get(&self, id: &str) -> Result<&ComponentEntry, ComponentError> {
-        self.entries
-            .iter()
-            .find(|e| e.id == id)
-            .ok_or_else(|| ComponentError::NotFound(id.into()))
-    }
-
-    pub fn running_count(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|e| e.status == EntryStatus::Running)
-            .count()
-    }
-}
-
-impl Default for ComponentRegistry {
-    fn default() -> Self {
-        Self::new()
+        Ok(self.column_width_px() * (span as f32) + self.gutter_px * ((span - 1) as f32))
     }
 }
 
@@ -101,133 +52,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_register_and_get_aaa() {
+    fn test_grid_column_and_span_width_aaa() {
         // Arrange
-        let mut reg = ComponentRegistry::new();
-        let entry = ComponentEntry::new("item-1", "Primary Item").unwrap();
+        let grid = GridSpec::new(12, 16.0, 1180.0).unwrap();
 
         // Act
-        reg.register(entry).unwrap();
+        let col = grid.column_width_px();
+        let half = grid.span_width_px(6).unwrap();
 
         // Assert
-        assert_eq!(reg.get("item-1").unwrap().label, "Primary Item");
+        assert!((col - 83.666664).abs() < 0.01);
+        assert!(half > col * 6.0);
     }
 
     #[test]
-    fn test_status_lifecycle_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        let mut entry = ComponentEntry::new("svc-1", "Service").unwrap();
-        entry.start();
-        reg.register(entry).unwrap();
-
-        // Act
-        let running = reg.running_count();
+    fn test_zero_columns_and_excess_span_fail_fast_aaa() {
+        // Arrange & Act
+        let zero = GridSpec::new(0, 16.0, 1000.0);
+        let ok = GridSpec::new(4, 10.0, 400.0).unwrap();
+        let bad_span = ok.span_width_px(5);
 
         // Assert
-        assert_eq!(running, 1);
-    }
-
-    #[test]
-    fn test_duplicate_entry_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register(ComponentEntry::new("dup", "First").unwrap())
-            .unwrap();
-
-        // Act
-        let res = reg.register(ComponentEntry::new("dup", "Second").unwrap());
-
-        // Assert
-        assert!(matches!(res, Err(ComponentError::AlreadyExists(_))));
-    }
-
-    #[test]
-    fn test_invalid_empty_id_aaa() {
-        // Arrange / Act
-        let res = ComponentEntry::new("", "Invalid");
-
-        // Assert
-        assert!(matches!(res, Err(ComponentError::InvalidConfig(_))));
-    }
-
-    #[test]
-    fn test_stop_entry() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        entry.start();
-        // Act
-        entry.stop();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Stopped);
-    }
-
-    #[test]
-    fn test_add_tag() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Act
-        entry.add_tag("tag1");
-        // Assert
-        assert_eq!(entry.tags.len(), 1);
-    }
-
-    #[test]
-    fn test_add_empty_tag_ignored() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Act
-        entry.add_tag("");
-        // Assert
-        assert!(entry.tags.is_empty());
-    }
-
-    #[test]
-    fn test_entry_status_lifecycle() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Assert initial
-        assert_eq!(entry.status, EntryStatus::Ready);
-        // Act start
-        entry.start();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Running);
-        // Act stop
-        entry.stop();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Stopped);
-    }
-
-    #[test]
-    fn test_running_count_empty() {
-        // Arrange
-        let reg = ComponentRegistry::new();
-        // Act / Assert
-        assert_eq!(reg.running_count(), 0);
-    }
-
-    #[test]
-    fn test_multiple_entries() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        let e1 = ComponentEntry::new("entry-1", "Entry One").unwrap();
-        let e2 = ComponentEntry::new("entry-2", "Entry Two").unwrap();
-        let e3 = ComponentEntry::new("entry-3", "Entry Three").unwrap();
-        // Act
-        reg.register(e1).unwrap();
-        reg.register(e2).unwrap();
-        reg.register(e3).unwrap();
-        // Assert
-        assert!(reg.get("entry-1").is_ok());
-        assert!(reg.get("entry-2").is_ok());
-        assert!(reg.get("entry-3").is_ok());
-    }
-
-    #[test]
-    fn test_entry_status_values() {
-        // Arrange / Assert
-        assert_eq!(EntryStatus::Ready, EntryStatus::Ready);
-        assert_eq!(EntryStatus::Running, EntryStatus::Running);
-        assert_eq!(EntryStatus::Stopped, EntryStatus::Stopped);
+        assert_eq!(zero.err(), Some(GridError::ZeroColumns));
+        assert!(matches!(
+            bad_span,
+            Err(GridError::SpanExceedsColumns {
+                span: 5,
+                columns: 4
+            })
+        ));
     }
 }
