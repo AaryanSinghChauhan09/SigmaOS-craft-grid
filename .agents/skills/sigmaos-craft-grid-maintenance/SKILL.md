@@ -1,6 +1,6 @@
 ---
 name: sigmaos-craft-grid-maintenance
-description: Maintain SigmaOS-craft-grid (system): Craft layout and grid publishing system for SigmaOS
+description: "Maintain SigmaOS-craft-grid (system): Craft layout and grid publishing system for SigmaOS"
 ---
 
 # SigmaOS-craft-grid Maintenance & Parity Skill
