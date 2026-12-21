@@ -4,7 +4,7 @@ Craft layout and grid publishing system for SigmaOS
 
 ## Overview
 
-`SigmaOS-craft-grid` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-craft-grid` — Craft layout and grid publishing system for SigmaOS. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, tested code, and SigmaOS identity only.
 
