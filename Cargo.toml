@@ -3,6 +3,7 @@ name = "sigmaos_craft_grid"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/AaryanSinghChauhan09/SigmaOS-craft-grid"
 description = "Craft layout and grid publishing system for SigmaOS"
 
 [[bin]]
