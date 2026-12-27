@@ -1,7 +1,7 @@
 # SigmaOS-craft-grid
 
 - **Description:** Craft layout and grid publishing system for SigmaOS
-- **Language:** Rust · **Maturity:** Consolidated
+- **Language:** rust · **Maturity:** Consolidated
 - **Implementation:** Rust crate — 2 source file(s), ~172 non-empty LOC
 - **Tests:** inline/unit tests detected
 
